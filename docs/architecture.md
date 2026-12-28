@@ -1,100 +1,60 @@
-# Vital Observatory architecture
-
-## Goal
-
-Provide a responsive patient dashboard with incremental updates, durable incident history and explicit human acknowledgment. Preserve Kafka and Spark for the report workflow. The current Streamlit application remains the working prototype during migration.
-
-## Target design
+# Implemented architecture
 
 ```mermaid
 flowchart LR
-    V[VitalDB replay producer] --> K[Kafka]
-    K --> S[Spark and saved models]
-    S --> W[Incident persistence worker]
-    W --> P[Supabase PostgreSQL]
-    P --> R[Authorized Realtime channel]
-    R --> U[React and TypeScript dashboard]
-    U --> A[FastAPI acknowledgment API]
-    A --> P
-    P --> A
+  V[VitalDB API] --> C[Local one-second CSV]
+  C --> T[Incremental training]
+  T --> M[Saved models]
+  C --> K[Kafka replay producer]
+  K --> S[Spark Structured Streaming]
+  M --> S
+  S --> P[Local Parquet snapshots]
+  P --> F[FastAPI background publisher]
+  F --> D[Supabase PostgreSQL]
+  D --> R[Supabase Realtime]
+  R --> U[React dashboard on Vercel]
+  U --> A[Supabase Auth and acknowledgment RPC]
+  A --> D
+  P --> L[Local Streamlit dashboard]
+  F --> W[Local React via API/WebSocket]
 ```
 
-## Responsibilities
+## Runtime responsibilities
 
-| Service | Responsibility |
-|---|---|
-| React + TypeScript + Vite | Responsive patient grid, stable card identity, charts and ten-second notifications |
-| TanStack Query | Initial snapshot, request retries and reconnect reconciliation |
-| Tailwind CSS | Shared design tokens and mobile layouts |
-| Plotly.js | Detailed waveform inspection, with stable chart state |
-| FastAPI | Validated read APIs, acknowledgment transactions and health endpoints |
-| Supabase PostgreSQL | Patient/procedure mapping, latest status, incident history and reviewer state |
-| Supabase Auth | User identity for hosted viewing and acknowledgment |
-| Supabase Realtime | Authorized status and incident updates |
-| Kafka + Spark | Ordered ingestion, temporal features and model scoring |
-| Persistence worker | Idempotent writes, incident grouping and retry handling |
+| Component | Implemented behavior |
+| --- | --- |
+| Kafka | Single-node KRaft broker; loopback; topic `patient-data-topic`; ordered per-case batches |
+| Spark | Local Structured Streaming, model-version offset checkpoints; scikit-learn inference on driver |
+| Model state | Trusted local joblib; updates between replays, never from held-out data |
+| Parquet | Complete case snapshots written atomically under model version and replay ID |
+| FastAPI | Two-second refresh worker, file-signature caching, diagnostics, incident grouping and idempotent publication |
+| Supabase | Owner-scoped replay/status/incident tables; Auth; Realtime; invoker acknowledgment RPC |
+| React | Authenticated snapshots, debounced Realtime reconciliation, stable card IDs, Plotly chart updates and responsive CSS |
+| Vercel | Static cloud-mode frontend; GitHub `main` auto-deploy; no Kafka/Spark runtime |
+| Streamlit | Original local research interface at port 8501 |
 
-Frontend state updates individual records by case ID. Do not rebuild or reorder the entire page for each incoming reading. Keep focus stable while an acknowledgment is in progress. Sort unaddressed incidents first, using a stable case-ID tie break.
+The frontend uses React state and CSS, not TanStack Query or Tailwind. Hosted mode connects directly to Supabase; local mode uses FastAPI WebSockets. These are alternative connections, not competing subscriptions.
 
-## Alert behavior
+## Alert semantics
 
-1. Keep raw per-second model outputs separate from actionable incidents.
-2. Retain the prototype rule of three finalized flags within ten seconds, with a 60-second quiet gap defining a new incident. These settings need evaluation.
-3. Persist an incident once. Additional evidence updates the same record.
-4. Keep the patient red while any incident requires review.
-5. Acknowledge explicit incident IDs. An incident arriving during that request remains unaddressed.
-6. Persist reviewer identity and time. Addressing an incident records workflow state.
-7. Show historical incidents silently on first load. Notify only for events after the subscription baseline.
-8. On reconnect, fetch the database snapshot to recover missed updates. Deduplicate using incident ID.
-9. Toasts last at most ten seconds. Chart and card state remain available afterward.
+Raw model flags, adjacent-value changes and grouped incidents are separate. An incident needs three finalized flags in ten seconds; a quiet gap greater than 60 seconds starts a new incident. Red cards reflect unaddressed incidents for the selected detector and appear first. Addressing explicit IDs does not acknowledge newer arrivals. History persists reviewer identity and timestamp. Initial snapshots and reconnect baselines suppress historical notifications. New notifications expire within ten seconds.
 
-## API contract
+Publication inserts incidents idempotently without overwriting stored acknowledgment. It does not continuously revise every incident summary as later flags arrive. Full chart archives stay local; PostgreSQL receives latest status, bounded chart samples and diagnostic summaries. A periodic snapshot reconciliation recovers missed Realtime events.
 
-- GET /health returns service readiness.
-- GET /api/replays returns replay sessions.
-- GET /api/replays/{id}/patients returns latest patient status and open incident counts.
-- GET /api/replays/{id}/incidents?cursor=... returns paginated history.
-- GET /api/replays/{id}/cases/{caseid}/readings returns a bounded chart window.
-- POST /api/incidents/address accepts explicit incident IDs and returns updated records.
+## Implemented local endpoints
 
-These endpoints are proposed. They are not yet implemented.
+| Route | Purpose |
+| --- | --- |
+| `GET /health` | Readiness |
+| `GET /api/config` | Browser-safe configuration |
+| `GET /api/snapshot` | Authorized current replay snapshot |
+| `GET /api/cases/{case_id}/readings` | Bounded selected-signal readings |
+| `POST /api/incidents/address` | Explicit-ID acknowledgment with replay guard |
+| `WS /api/live` | Authorized snapshots |
+| `GET /setup`, `POST /api/setup` | One-time loopback setup before hosted configuration |
 
-## Storage strategy
+## Security and deployment limits
 
-Store one latest-status record per case and replay. Batch writes once per processing interval. Store incident summaries and changed readings in PostgreSQL. Keep bulk waveform archives in files or object storage. Do not broadcast every raw channel sample to every browser.
+Only browser-safe URL/publishable configuration is in Vercel environment settings. The service/server secret stays local. Reviewer access is enforced by Auth, owner-scoped RLS and column-specific acknowledgment grants. No anonymous table reads are granted. SQL migrations are versioned for fresh-project setup; they are not automatically applied by frontend deployment.
 
-The starter migration defines replay ownership and row policies. Before a hosted launch, add a worker-specific role and project configuration. Never expose privileged backend keys to the browser.
-
-## Deployment
-
-Begin locally with the existing processing services. Run the frontend and API separately during migration. After validation, host the frontend as static assets, the API and processing on a Linux server, and state in Supabase. Supabase alone does not run the continuous Python/Java pipeline.
-
-No hosted project has been created. No credentials, patient files or model files have been uploaded.
-
-## Migration stages
-
-1. Approve event contracts and validate the starter schema in a disposable local database.
-2. Add a worker that mirrors latest status and incidents without changing model thresholds.
-3. Implement FastAPI reads and explicit incident acknowledgment.
-4. Implement the responsive React grid and connect live updates.
-5. Compare IDs, scores, incident grouping and acknowledgment behavior against the existing prototype.
-6. Test ten-patient updates, reconnects, repeat messages and simultaneous acknowledgments.
-7. Switch the dashboard entry point after parity checks pass.
-
-## Acceptance checks
-
-- Ten patient cards remain visible without periodic page refreshes.
-- Selecting a patient preserves chart zoom across status updates.
-- Duplicate events do not create duplicate history rows or notifications.
-- Acknowledging existing incidents cannot hide a newer incident.
-- Reopening the page produces no historical pop-up storm.
-- Private replay data is accessible only to authorized users.
-- Processing delays and offline connections are visible.
-
-## Implementation status
-
-React + TypeScript, the responsive card grid, a bounded nine-signal chart endpoint, the FastAPI WebSocket service, explicit incident acknowledgment and Supabase Auth/storage adapters are implemented. Local mode runs against existing Kafka/Spark snapshots and SQLite history.
-
-The API owns the live event connection. Hosted Supabase state is forwarded through this same connection, avoiding two competing event sources. Supabase project creation, migration execution and hosted integration verification remain pending the account connection.
-
-The frontend currently uses lightweight SVG signal charts and CSS design tokens rather than Plotly.js and Tailwind. This reduces dependencies while preserving responsive layout and individual DOM updates. TanStack Query is not currently required by the bounded snapshot/reconnect implementation.
+The deployed website and saved state remain accessible when local processing stops. New readings require the producer, broker, Spark consumer and publisher to run. Stopped feeds are marked stalled. This is not an always-on cloud processing service, a clinical system or a measured distributed-load benchmark.

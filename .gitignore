@@ -26,3 +26,6 @@ sites/
 web/src/project-config.json
 
 !.env.example
+
+# Personal source documents stay local.
+*.pdf

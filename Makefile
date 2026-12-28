@@ -29,3 +29,11 @@ web-build:
 	npm run build --prefix web
 api:
 	$(PYTHON) -m uvicorn backend.main:app --host 127.0.0.1 --port 8600
+
+.PHONY: replay-all patients web-cloud-build
+replay-all:
+	$(PYTHON) stream.py produce --all-patients --limit 600
+patients:
+	$(PYTHON) patients.py
+web-cloud-build:
+	npm run build:cloud --prefix web
