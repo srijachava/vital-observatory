@@ -5,7 +5,9 @@ alter table public.monitoring_replays add column if not exists source text not n
     check (source in ('replay','evaluation'));
 
 -- Only acknowledgment fields may be changed by an authenticated reviewer.
-revoke update on public.patient_incidents from authenticated;
+-- Clear inherited default table privileges, including TRUNCATE (which bypasses RLS).
+revoke all on public.monitoring_replays, public.patient_status, public.patient_incidents from authenticated;
+grant select on public.monitoring_replays, public.patient_status, public.patient_incidents to authenticated;
 grant update (addressed_at, addressed_by) on public.patient_incidents to authenticated;
 create policy incident_owner_address on public.patient_incidents
     for update to authenticated
