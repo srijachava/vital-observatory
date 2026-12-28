@@ -19,6 +19,19 @@ The original Sites deployment remains available as a fallback.
 
 ## Subsequent deployments
 
+The private GitHub repository is connected to the existing Vercel project.
+Pushes to `main` trigger production deployments at
+https://vital-observatory.vercel.app. Vercel builds from root directory `web`,
+installs with `npm ci`, runs `npm run build:cloud`, and serves `dist`.
+The project remains on Hobby. Production and preview connection values are
+configured in Vercel environment settings rather than committed to GitHub.
+Only the Supabase URL and publishable browser key are used by the frontend;
+the service/server secret remains local. Browser configuration is visible in
+compiled JavaScript, so data access relies on reviewer authentication and RLS.
+
+To update the site, commit and push changes, then check the Vercel deployment
+status associated with that commit. The repository remains private.
+
 From `web/`, use the official Vercel CLI, sign in, and link the claimed project:
 
 ```sh
