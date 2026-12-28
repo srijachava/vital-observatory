@@ -1,0 +1,13 @@
+numpy==2.3.5
+pandas==2.2.3
+scikit-learn==1.10.0
+joblib==1.6.0
+pyspark==4.0.1
+kafka-python==3.0.13
+streamlit==1.68.0
+plotly==7.2.0
+pyarrow==26.0.1
+fastapi==0.169.1
+httpx==0.29.0
+uvicorn==0.58.0
+websockets==17.4

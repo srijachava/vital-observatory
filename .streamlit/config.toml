@@ -1,0 +1,15 @@
+[theme]
+base = "light"
+primaryColor = "#1C3D52"
+backgroundColor = "#F6F5F0"
+secondaryBackgroundColor = "#EFECE6"
+textColor = "#151719"
+linkColor = "#1C3D52"
+font = "sans serif"
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = true

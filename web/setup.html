@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect Supabase · Vital Observatory</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1419;color:#e4f0ec;font:15px/1.6 system-ui,sans-serif}
+main{max-width:660px;margin:50px auto;padding:32px;background:#13232a;border:1px solid #2b434d;border-radius:18px}
+h1{font-size:29px;letter-spacing:-1px;line-height:1.25}small,p{color:#a9bdc1}a{color:#96e4c7}label{display:block;margin:22px 0 7px;font-weight:600;font-size:13px}
+input{width:100%;padding:13px;background:#0e1a20;border:1px solid #46616c;border-radius:8px;color:white;font:inherit}
+button{padding:13px 20px;background:#a3e1c6;color:#14352c;border:0;border-radius:8px;font:600 14px system-ui;cursor:pointer;margin-top:25px}
+button:disabled{opacity:.5}#result{padding:12px 0;overflow-wrap:anywhere}ol{padding-left:23px}li{margin:10px 0}.badge{font-size:11px;color:#9fe0c4;letter-spacing:1.2px}
+@media(max-width:700px){main{margin:18px;padding:24px}}
+</style></head><body><main>
+<span class="badge">VITAL OBSERVATORY · FREE PROJECT</span><h1>Connect your reviewer workspace.</h1>
+<p>Project <strong>Vital Observatory</strong> · US East. This setup does not change the plan or enable paid services.</p>
+<ol><li>Open <a href="https://supabase.com/dashboard/project/kwygxbetiwvbhmdkfsqw/settings/api-keys" target="_blank" rel="noopener">your project’s API Keys page</a>. Copy the server secret key beginning <strong>sb_secret_</strong>. Reveal or create one there if necessary.</li>
+<li>Paste the key below and choose your reviewer email and password. Use an email you control. If you already created a reviewer, use its existing password.</li></ol>
+<form id="setup">
+<label for="secret">Server secret key</label><input id="secret" name="secret_key" type="password" autocomplete="off" required placeholder="sb_secret_…">
+<small>Sent to this local server and Supabase only. Saved in the ignored outputs folder with restricted file access.</small>
+<label for="email">Reviewer email</label><input id="email" name="email" type="email" autocomplete="username" required>
+<label for="password">Reviewer password</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required>
+<small>At least 12 characters. Your password is sent to Supabase to create or verify the reviewer and is not saved locally. The first reviewer is provisioned as email-confirmed by the server.</small>
+<label for="confirm">Confirm password</label><input id="confirm" type="password" autocomplete="new-password" minlength="12" required>
+<button id="submit" type="submit">Create reviewer & connect dashboard</button>
+<div id="result" role="status" aria-live="polite"></div>
+</form></main>
+<script>
+const form=document.getElementById('setup'),result=document.getElementById('result'),button=document.getElementById('submit');
+form.addEventListener('submit',async event=>{
+ event.preventDefault();
+ if(document.getElementById('password').value!==document.getElementById('confirm').value){result.textContent='The passwords do not match.';return}
+ button.disabled=true;result.textContent='Validating the project key and reviewer…';
+ try{
+ const response=await fetch('/api/setup',{method:'POST',headers:{'Content-Type':'application/json'},
+ body:JSON.stringify({setup_token:'__SETUP_TOKEN__',secret_key:form.secret_key.value,email:form.email.value,password:form.password.value})});
+ const data=await response.json();
+ if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Setup failed. Please check the fields.');
+ form.reset();result.textContent='Connected to Supabase. Opening the dashboard sign-in page…';
+ location.assign('/');
+ }catch(error){result.textContent=error.message;button.disabled=false}
+});
+</script></body></html>
